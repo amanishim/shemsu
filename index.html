@@ -1,0 +1,497 @@
+ <!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shemsu - AI for Ethiopia</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;500;700&family=Google+Sans:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Google Sans', 'Noto Sans Ethiopic', sans-serif;
+            background-color: #f0f2f5;
+        }
+        #chat-container::-webkit-scrollbar, #sidebar-content::-webkit-scrollbar { width: 8px; }
+        #chat-container::-webkit-scrollbar-track, #sidebar-content::-webkit-scrollbar-track { background: #f1f1f1; }
+        #chat-container::-webkit-scrollbar-thumb, #sidebar-content::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 10px; }
+        #chat-container::-webkit-scrollbar-thumb:hover, #sidebar-content::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+        
+        .bouncing-loader { display: flex; justify-content: center; align-items: center; }
+        .bouncing-loader > div { width: 10px; height: 10px; margin: 3px; border-radius: 50%; background-color: #4f46e5; opacity: 0.8; animation: bouncing-loader 0.6s infinite alternate; }
+        .bouncing-loader > div:nth-child(2) { animation-delay: 0.2s; }
+        .bouncing-loader > div:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes bouncing-loader { to { opacity: 0.1; transform: translateY(-10px); } }
+
+        .message-fade-in { animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .sidebar {
+            transition: transform 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body class="h-full bg-white">
+
+    <div class="flex h-full">
+        <!-- Sidebar -->
+        <aside id="sidebar" class="sidebar absolute lg:relative lg:translate-x-0 h-full w-64 bg-gray-100 flex-shrink-0 flex flex-col p-2 transform -translate-x-full z-20">
+            <button id="new-chat-button" class="flex items-center justify-between w-full p-2 mb-4 text-left text-gray-700 bg-white rounded-full shadow-sm hover:bg-gray-200 focus:outline-none">
+                <span>New Chat</span>
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+            <div id="sidebar-content" class="flex-1 overflow-y-auto">
+                <h2 class="text-sm font-medium text-gray-500 px-2 mb-2">Recent</h2>
+                <div id="chat-history-list"></div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <div class="flex-1 flex flex-col h-full overflow-hidden">
+            <!-- Header -->
+            <header class="p-4 flex items-center justify-between flex-shrink-0 border-b border-gray-200">
+                <div class="flex items-center">
+                    <button id="menu-button" class="lg:hidden p-2 mr-2 text-gray-600 focus:outline-none">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+                    </button>
+                    <h1 class="text-lg sm:text-xl text-gray-600 font-medium">ሸምሱ (Shemsu)</h1>
+                </div>
+                 <button id="auto-speak-button" class="p-2 text-gray-500 hover:text-indigo-600 focus:outline-none" title="Toggle Auto-Speak"></button>
+            </header>
+
+            <!-- API Key Alert -->
+            <div id="api-key-alert" class="hidden p-4 bg-red-100 text-red-700 text-center">
+                API Key is missing! Please add your Gemini API key in the script. 
+                <a href="https://aistudio.google.com/" target="_blank" class="font-bold underline">Get a key from Google AI Studio</a>.
+            </div>
+
+            <!-- Chat Container -->
+            <main id="chat-container" class="flex-1 overflow-y-auto w-full max-w-4xl mx-auto p-4"></main>
+
+            <!-- Input Area -->
+            <footer class="p-4 flex-shrink-0">
+                <div class="w-full max-w-4xl mx-auto">
+                     <div id="image-preview-container" class="mb-2 hidden"></div>
+                    <div class="flex flex-col p-3 bg-gray-100 rounded-xl">
+                        <span class="text-sm text-gray-600 px-1">ለሸምሱ ጥያቄ ያቅርቡ...</span>
+                        <textarea id="user-input" rows="1" class="w-full pt-2 pb-1 px-1 bg-transparent focus:outline-none resize-none text-gray-800 text-base" placeholder=""></textarea>
+                        <div class="flex justify-between items-center">
+                            <div class="flex items-center">
+                                <button id="image-upload-button" class="p-2 text-gray-600 rounded-full hover:bg-gray-300/50 focus:outline-none" title="Attach Image">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+                                </button>
+                                <input type="file" id="image-upload-input" class="hidden" accept="image/*">
+                                <button id="mic-button" class="p-2 text-gray-600 rounded-full hover:bg-gray-300/50 focus:outline-none" title="Use Microphone">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
+                                </button>
+                            </div>
+                            <button id="send-button" class="p-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 focus:outline-none disabled:bg-gray-400 disabled:cursor-not-allowed">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </footer>
+        </div>
+    </div>
+    <div id="sidebar-overlay" class="fixed inset-0 bg-black bg-opacity-50 z-10 hidden lg:hidden"></div>
+
+    <script>
+        // --- DOM Element References ---
+        const chatContainer = document.getElementById('chat-container');
+        const userInput = document.getElementById('user-input');
+        const sendButton = document.getElementById('send-button');
+        const micButton = document.getElementById('mic-button');
+        const autoSpeakButton = document.getElementById('auto-speak-button');
+        const newChatButton = document.getElementById('new-chat-button');
+        const chatHistoryList = document.getElementById('chat-history-list');
+        const menuButton = document.getElementById('menu-button');
+        const sidebar = document.getElementById('sidebar');
+        const sidebarOverlay = document.getElementById('sidebar-overlay');
+        const imageUploadButton = document.getElementById('image-upload-button');
+        const imageUploadInput = document.getElementById('image-upload-input');
+        const imagePreviewContainer = document.getElementById('image-preview-container');
+        const apiKeyAlert = document.getElementById('api-key-alert');
+
+        // --- API & State ---
+        const apiKey = "PASTE_YOUR_GEMINI_API_KEY_HERE"; 
+        let conversations = {};
+        let activeConversationId = null;
+        const LANGUAGE_CODE = 'am-ET';
+        let isAutoSpeakEnabled = true;
+        let isAudioUnlocked = false;
+        let attachedImage = null;
+
+        // --- Speaker Icons ---
+        const speakerOnIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>`;
+        const speakerOffIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"></path><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>`;
+
+        // --- Web Speech API Initialization ---
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition;
+        let isRecognizing = false;
+
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.lang = LANGUAGE_CODE;
+            recognition.interimResults = false;
+        } else {
+            micButton.disabled = true;
+            micButton.classList.add('opacity-50', 'cursor-not-allowed');
+        }
+
+        // --- Event Listeners ---
+        sendButton.addEventListener('click', handleSendMessage);
+        userInput.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendMessage(); } });
+        userInput.addEventListener('input', () => { sendButton.disabled = userInput.value.trim() === '' && !attachedImage; });
+        autoSpeakButton.addEventListener('click', toggleAutoSpeak);
+        newChatButton.addEventListener('click', createNewConversation);
+        menuButton.addEventListener('click', toggleSidebar);
+        sidebarOverlay.addEventListener('click', toggleSidebar);
+        imageUploadButton.addEventListener('click', () => imageUploadInput.click());
+        imageUploadInput.addEventListener('change', handleImageUpload);
+
+        if (recognition) {
+            micButton.addEventListener('click', toggleSpeechRecognition);
+            recognition.onresult = (e) => { userInput.value = e.results[0][0].transcript; sendButton.disabled = false; handleSendMessage(); };
+            recognition.onerror = (e) => console.error('Speech recognition error:', e.error);
+            recognition.onstart = () => { isRecognizing = true; micButton.classList.add('text-red-500'); };
+            recognition.onend = () => { isRecognizing = false; micButton.classList.remove('text-red-500'); };
+        }
+
+        // --- Core Functions ---
+        function initializeApp() {
+            if (apiKey === "PASTE_YOUR_GEMINI_API_KEY_HERE" || !apiKey) {
+                apiKeyAlert.classList.remove('hidden');
+            }
+            loadConversations();
+            loadAutoSpeakSetting();
+            renderChatHistoryList();
+            
+            if (!activeConversationId || !conversations[activeConversationId]) {
+                createNewConversation();
+            } else {
+                loadConversation(activeConversationId);
+            }
+            sendButton.disabled = true;
+        }
+        
+        function unlockAudio() {
+            if (isAudioUnlocked) return;
+            const silent = new Audio("data:audio/mp3;base64,SUQzBAAAAAABEVRYWFgAAAAtAAADY29tbWVudABCaWdTb3VuZEJhbmsuY29tIC8gTGFTb25vdGhlcXVlLm9yZwBURU5DAAAAHQAAA1N3aXRjaCBQbHVzIMKpIE5DSCBTb2Z0d2FyZQBUSUNSAAAACgAAADIZMDIyAAAAVFNTRQAAAA8AAANMYXZmNTcuODMuMTAwAAAAAAAAAAAAAAD/80DEAAAAA0gAAAAATEFNRTMuMTAwVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsRbAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV");
+            silent.play().catch(e => console.warn("Audio unlock failed, but that's ok."));
+            isAudioUnlocked = true;
+        }
+
+        function getSystemPrompt() {
+            return {
+                role: "user",
+                parts: [{ text: `You are Shemsu, a helpful, friendly, and encouraging AI assistant for Ethiopia. Your goal is to provide accurate, culturally relevant, and easy-to-understand information. Always be respectful and polite. Address the user using the formal Amharic pronoun "እርስዎ" (erso) and its corresponding verb forms. When asked for complex information, break it down into simple steps or bullet points. You must respond strictly and only in Amharic.` }]
+            };
+        }
+
+        async function handleSendMessage() {
+            if (apiKey === "PASTE_YOUR_GEMINI_API_KEY_HERE" || !apiKey) {
+                return; // Stop if API key is missing
+            }
+            unlockAudio();
+            const messageText = userInput.value.trim();
+            if (!messageText && !attachedImage) return;
+
+            window.speechSynthesis.cancel();
+            
+            const userMessage = { role: "user", parts: [] };
+            if (messageText) {
+                userMessage.parts.push({ text: messageText });
+            }
+            if (attachedImage) {
+                 userMessage.parts.push({
+                    inlineData: {
+                        mimeType: attachedImage.mimeType,
+                        data: attachedImage.data
+                    }
+                });
+            }
+
+            addMessageToUI(messageText, 'user', false, attachedImage);
+            conversations[activeConversationId].history.push(userMessage);
+            updateConversationTitle(messageText || "Image Query");
+            saveConversations();
+            
+            clearInput();
+
+            chatContainer.innerHTML += `<div id="loader" class="flex items-start gap-4 mb-6"><div class="flex items-center justify-center h-8 w-8 sm:h-10 sm:w-10 rounded-full bg-gradient-to-br from-purple-400 to-indigo-600 text-white flex-shrink-0">${speakerOnIcon}</div><div class="bg-gray-100 rounded-lg p-3 sm:p-4 max-w-lg"><div class="bouncing-loader"><div></div><div></div><div></div></div></div></div>`;
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+
+            try {
+                const aiResponse = await callGeminiAPI(conversations[activeConversationId].history);
+                addMessageToUI(aiResponse, 'shemsu');
+                conversations[activeConversationId].history.push({ role: "model", parts: [{ text: aiResponse }] });
+                saveConversations();
+            } catch (error) {
+                console.error("Error calling Gemini API:", error);
+                let errorMessage = 'ይቅርታ, ጥያቄዎን ማካሄድ አልቻልኩም. እባክዎ እንደገና ይሞክሩ.';
+                if (error.message.includes("401")) {
+                    errorMessage = 'የኤፒአይ ቁልፍ ላይ ስህተት አለ። እባክዎ ትክክለኛውን የጄሚኒ ኤፒአይ ቁልፍ ማስገባትዎን ያረጋግጡ።';
+                }
+                addMessageToUI(errorMessage, 'shemsu', true);
+            } finally {
+                const loader = document.getElementById('loader');
+                if(loader) loader.remove();
+            }
+        }
+
+        async function callGeminiAPI(chatHistory) {
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+            const payload = { contents: chatHistory };
+            const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            if (!response.ok) {
+                throw new Error(`API request failed with status ${response.status}`);
+            }
+            const result = await response.json();
+            if (result.candidates?.[0]?.content?.parts?.[0]?.text) {
+                return result.candidates[0].content.parts[0].text;
+            } else {
+                throw new Error("Unexpected response format from API.");
+            }
+        }
+        
+        function addMessageToUI(message, sender, isError = false, image = null) {
+            const messageWrapper = document.createElement('div');
+            messageWrapper.classList.add('flex', 'items-start', 'gap-2', 'sm:gap-4', 'mb-4', 'sm:mb-6', 'message-fade-in');
+
+            const avatar = document.createElement('div');
+            avatar.classList.add('flex', 'items-center', 'justify-center', 'h-8', 'w-8', 'sm:h-10', 'sm:w-10', 'rounded-full', 'flex-shrink-0');
+            
+            const bubbleDiv = document.createElement('div');
+            bubbleDiv.classList.add('rounded-lg', 'p-3', 'sm:p-4', 'max-w-md', 'break-words');
+
+            if (sender === 'user') {
+                messageWrapper.classList.add('justify-end');
+                avatar.classList.add('bg-gray-200');
+                avatar.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-gray-600 h-5 w-5 sm:h-6 sm:w-6"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>`;
+                bubbleDiv.classList.add('bg-blue-100', 'text-gray-800');
+                messageWrapper.appendChild(bubbleDiv);
+                messageWrapper.appendChild(avatar);
+            } else {
+                messageWrapper.classList.add('justify-start');
+                avatar.classList.add('bg-gradient-to-br', 'from-purple-400', 'to-indigo-600', 'text-white');
+                avatar.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 sm:h-6 sm:w-6" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 0 1 .75.75v3.045a.75.75 0 0 1-1.5 0V3a.75.75 0 0 1 .75-.75ZM18.692 4.558a.75.75 0 0 1 1.06 0l2.122 2.121a.75.75 0 1 1-1.06 1.06l-2.122-2.12a.75.75 0 0 1 0-1.061Zm-4.242 1.06a.75.75 0 0 1 1.06 1.06l-2.12 2.122a.75.75 0 1 1-1.061-1.06l2.121-2.122ZM12 8.25a.75.75 0 0 1 .75.75v3a.75.75 0 0 1-1.5 0v-3a.75.75 0 0 1 .75-.75Zm-5.442 2.808a.75.75 0 0 1 1.06 0l2.122 2.121a.75.75 0 1 1-1.06 1.06l-2.122-2.12a.75.75 0 0 1 0-1.061ZM4.558 5.308a.75.75 0 1 1 1.06-1.06l2.122 2.12a.75.75 0 1 1-1.061 1.061L4.558 5.308Zm13.374 7.442a.75.75 0 0 1 .75.75v3a.75.75 0 0 1-1.5 0v-3a.75.75 0 0 1 .75-.75Zm-4.242 1.06a.75.75 0 1 1 1.06 1.06l-2.12 2.122a.75.75 0 1 1-1.061-1.06l2.121-2.122Z"/></svg>`;
+                bubbleDiv.classList.add('bg-gray-100', 'text-gray-800', 'relative');
+                messageWrapper.appendChild(avatar);
+                messageWrapper.appendChild(bubbleDiv);
+            }
+
+            if (isError) bubbleDiv.classList.add('bg-red-100', 'text-red-700');
+            
+            if (image) {
+                const img = document.createElement('img');
+                img.src = `data:${image.mimeType};base64,${image.data}`;
+                img.classList.add('rounded-lg', 'mb-2', 'max-w-xs');
+                bubbleDiv.appendChild(img);
+            }
+
+            const p = document.createElement('p');
+            if (message) {
+                p.innerHTML = message.replace(/\n/g, '<br>');
+                bubbleDiv.appendChild(p);
+            }
+            
+            if (sender === 'shemsu' && isAutoSpeakEnabled && !isError) {
+                speakText(message);
+            }
+
+            chatContainer.appendChild(messageWrapper);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        // --- Sidebar & Conversation Management ---
+        function createNewConversation() {
+            const newId = Date.now().toString();
+            const time = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+            conversations[newId] = {
+                id: newId,
+                title: `New Chat ${time}`,
+                history: [getSystemPrompt()]
+            };
+            activeConversationId = newId;
+            saveConversations();
+            loadConversation(newId);
+            renderChatHistoryList();
+            toggleSidebar(false);
+        }
+
+        function loadConversation(id) {
+            if (!conversations[id]) return;
+            activeConversationId = id;
+            localStorage.setItem('shemsuActiveConvo', id);
+            chatContainer.innerHTML = '';
+            
+            const convo = conversations[id];
+            if (convo.history.length <= 1) {
+                renderWelcomeScreen();
+            } else {
+                convo.history.slice(1).forEach(item => {
+                    const textPart = item.parts.find(p => p.text);
+                    const imagePart = item.parts.find(p => p.inlineData);
+                    addMessageToUI(textPart?.text, item.role, false, imagePart?.inlineData);
+                });
+            }
+            renderChatHistoryList();
+        }
+        
+        function renderChatHistoryList() {
+            chatHistoryList.innerHTML = '';
+            Object.values(conversations).reverse().forEach(convo => {
+                const convoItem = document.createElement('button');
+                convoItem.classList.add('w-full', 'text-left', 'p-2', 'rounded-lg', 'truncate', 'text-sm');
+                convoItem.textContent = convo.title;
+                if (convo.id === activeConversationId) {
+                    convoItem.classList.add('bg-indigo-100', 'font-semibold');
+                } else {
+                    convoItem.classList.add('hover:bg-gray-200');
+                }
+                convoItem.onclick = () => loadConversation(convo.id);
+                chatHistoryList.appendChild(convoItem);
+            });
+        }
+        
+        function updateConversationTitle(firstMessage) {
+            if (conversations[activeConversationId].title.startsWith("New Chat")) {
+                conversations[activeConversationId].title = firstMessage.substring(0, 30) + (firstMessage.length > 30 ? '...' : '');
+                renderChatHistoryList();
+            }
+        }
+        
+        function renderWelcomeScreen() {
+            chatContainer.innerHTML = `
+                <div class="text-center pt-10">
+                    <h1 class="text-4xl font-bold text-gray-800 mb-4">ሰላም!</h1>
+                    <p class="text-xl text-gray-500 mb-10">እንዴት ልረዳዎት እችላለሁ?</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl mx-auto">
+                        <button class="example-prompt text-left p-4 bg-gray-100 hover:bg-gray-200 rounded-lg">ስለ ኢትዮጵያ ታሪክ ንገረኝ</button>
+                        <button class="example-prompt text-left p-4 bg-gray-100 hover:bg-gray-200 rounded-lg">የዶሮ ወጥ አሰራር አስረዳኝ</button>
+                        <button class="example-prompt text-left p-4 bg-gray-100 hover:bg-gray-200 rounded-lg">ለጓደኛዬ የልደት መልእክት ጻፍልኝ</button>
+                        <button class="example-prompt text-left p-4 bg-gray-100 hover:bg-gray-200 rounded-lg">ቀላል የሒሳብ ጥያቄ ንገረኝ</button>
+                    </div>
+                </div>
+            `;
+            document.querySelectorAll('.example-prompt').forEach(button => {
+                button.addEventListener('click', () => {
+                    userInput.value = button.textContent;
+                    handleSendMessage();
+                });
+            });
+        }
+        
+        function toggleSidebar(forceState) {
+            const isOpen = sidebar.classList.contains('translate-x-0');
+            if (forceState === true || (forceState !== false && !isOpen)) {
+                sidebar.classList.remove('-translate-x-full');
+                sidebar.classList.add('translate-x-0');
+                sidebarOverlay.classList.remove('hidden');
+            } else {
+                sidebar.classList.remove('translate-x-0');
+                sidebar.classList.add('-translate-x-full');
+                sidebarOverlay.classList.add('hidden');
+            }
+        }
+
+        // --- Image Handling ---
+        function handleImageUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onloadend = () => {
+                const base64String = reader.result.replace('data:', '').replace(/^.+,/, '');
+                attachedImage = {
+                    mimeType: file.type,
+                    data: base64String
+                };
+                renderImagePreview(reader.result);
+                sendButton.disabled = false;
+            };
+            reader.readAsDataURL(file);
+        }
+        
+        function renderImagePreview(src) {
+            imagePreviewContainer.innerHTML = `
+                <div class="relative inline-block">
+                    <img src="${src}" class="h-16 w-16 rounded-lg object-cover">
+                    <button id="remove-image-button" class="absolute -top-2 -right-2 bg-red-500 text-white rounded-full h-6 w-6 flex items-center justify-center text-xs">&times;</button>
+                </div>
+            `;
+            imagePreviewContainer.classList.remove('hidden');
+            document.getElementById('remove-image-button').addEventListener('click', clearInput);
+        }
+
+        function clearInput() {
+            userInput.value = '';
+            attachedImage = null;
+            imageUploadInput.value = ''; // Reset file input
+            imagePreviewContainer.innerHTML = '';
+            imagePreviewContainer.classList.add('hidden');
+            sendButton.disabled = true;
+        }
+
+        // --- Speech Functions ---
+        function toggleSpeechRecognition() {
+            unlockAudio();
+            if (isRecognizing) {
+                recognition.stop();
+            } else {
+                window.speechSynthesis.cancel();
+                recognition.start();
+            }
+        }
+
+        function speakText(text) {
+            if ('speechSynthesis' in window && isAudioUnlocked) {
+                window.speechSynthesis.cancel();
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = LANGUAGE_CODE;
+                utterance.rate = 0.9;
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        function toggleAutoSpeak() {
+            unlockAudio();
+            isAutoSpeakEnabled = !isAutoSpeakEnabled;
+            updateAutoSpeakButton();
+            localStorage.setItem('shemsuAutoSpeak', isAutoSpeakEnabled);
+            if (!isAutoSpeakEnabled) {
+                window.speechSynthesis.cancel();
+            }
+        }
+
+        function updateAutoSpeakButton() {
+            autoSpeakButton.innerHTML = isAutoSpeakEnabled ? speakerOnIcon : speakerOffIcon;
+        }
+        
+        function loadAutoSpeakSetting() {
+            const savedSetting = localStorage.getItem('shemsuAutoSpeak');
+            isAutoSpeakEnabled = savedSetting !== 'false'; // Default to true
+            updateAutoSpeakButton();
+        }
+
+        // --- Local Storage Functions ---
+        function saveConversations() {
+            localStorage.setItem('shemsuConversations', JSON.stringify(conversations));
+        }
+
+        function loadConversations() {
+            const saved = localStorage.getItem('shemsuConversations');
+            if (saved) {
+                conversations = JSON.parse(saved);
+                activeConversationId = localStorage.getItem('shemsuActiveConvo');
+            }
+        }
+
+        // --- App Initialization ---
+        initializeApp();
+
+    </script>
+</body>
+</html>
